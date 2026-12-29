@@ -1,0 +1,31 @@
+flowchart TD
+    U["Customer Request"] --> O["Orchestrator Agent"]
+    O --> G["tool_get_all_inventory"] & E["tool_extract_items"] & I["Inventory Agent"] & P["Pricing Agent"] & Q["tool_search_quote_history"] & D["Ordering Agent"] & T["Recording Agent"] & V{"Decision"}
+    G --> O
+    E --> O
+    I --> S["tool_check_stock"] & O
+    S --> I
+    P --> C["tool_calculate_price"] & O
+    C --> P
+    Q --> O
+    D --> F["tool_check_order_feasibility"] & B["tool_get_cash_balance"] & R["tool_reorder_stock"] & O
+    F --> D
+    B --> D
+    R --> L["get_supplier_delivery_date"] & D
+    L --> R
+    T --> X["tool_record_transaction"] & O
+    X --> T
+    V -- Approved --> Z["Success Response"]
+    V -- Rejected --> Y["Failure Response"]
+
+     O:::Pine
+     I:::Class_01
+     P:::Class_01
+     D:::Class_01
+     T:::Class_01
+    classDef Pine stroke-width:1px, stroke-dasharray:none, stroke:#254336, fill:#27654A, color:#FFFFFF
+    classDef Class_01 fill:#2962FF
+    style I color:#ffffff
+    style P color:#ffffff
+    style D color:#ffffff
+    style T color:#ffffff
