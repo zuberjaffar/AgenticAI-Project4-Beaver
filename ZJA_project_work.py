@@ -698,7 +698,7 @@ def tool_get_all_inventory(as_of_date: str) -> Dict[str, int]:
     Returns:
         Dict[str, int]: A dictionary mapping item names to their current stock levels.
     """
-    print(f"TOOL (tool_get_all_inventory): called with as_of_date='{as_of_date}'")
+    print(f"        TOOL (tool_get_all_inventory): called with as_of_date='{as_of_date}'")
     return get_all_inventory(as_of_date)
 
 # Tool for get_stock_level
@@ -823,6 +823,74 @@ def tool_reorder_stock(item_name: str, quantity: int, date: str) -> Dict:
     eta = get_supplier_delivery_date(date, quantity)
     return {"ok": True, "transaction_id": int(tx_id), "total_cost": total_cost, "eta": eta}
 
+@tool
+def tool_extract_items(customer_request: str) -> List[Dict]:
+    """
+    Extract structured item requests from a customer's message.
+
+    Args:
+        customer_request (str): Raw customer request text.
+
+    Returns:
+        list[dict]: A list of extracted item requests. Each dict contains:
+            - item_name (str): The item name matched from the request.
+            - quantity (int): The quantity for that item.
+            - delivery_date (str): The parsed delivery date in YYYY-MM-DD format.
+    
+    """
+    return deterministic_extract_items(customer_request)# , request_date)
+
+@tool
+def tool_generate_financial_report(as_of_date: Union[str, datetime]) -> Dict:
+    """
+    Generate a complete financial report for the company as of a specific date.
+
+    This includes:
+    - Cash balance
+    - Inventory valuation
+    - Combined asset total
+    - Itemized inventory breakdown
+    - Top 5 best-selling products
+
+    Args:
+        as_of_date (str or datetime): The date (inclusive) for which to generate the report.
+
+    Returns:
+        Dict: A dictionary containing the financial report fields:
+            - 'as_of_date': The date of the report
+            - 'cash_balance': Total cash available
+            - 'inventory_value': Total value of inventory
+            - 'total_assets': Combined cash and inventory value
+            - 'inventory_summary': List of items with stock and valuation details
+            - 'top_selling_products': List of top 5 products by revenue
+    """    
+    return generate_financial_report(as_of_date)
+
+@tool
+def tool_search_quote_history(search_terms: List[str], limit: int = 5) -> List[Dict]:
+    """
+    Retrieve a list of historical quotes that match any of the provided search terms.
+
+    The function searches both the original customer request (from `quote_requests`) and
+    the explanation for the quote (from `quotes`) for each keyword. Results are sorted by
+    most recent order date and limited by the `limit` parameter.
+
+    Args:
+        search_terms (List[str]): List of terms to match against customer requests and explanations.
+        limit (int, optional): Maximum number of quote records to return. Default is 5.
+
+    Returns:
+        List[Dict]: A list of matching quotes, each represented as a dictionary with fields:
+            - original_request
+            - total_amount
+            - quote_explanation
+            - job_type
+            - order_size
+            - event_type
+            - order_date
+    """    
+    return search_quote_history(search_terms, limit)
+
 # AGENTS defined here
 # Set up your agents and create an orchestration agent that will manage them.
 
@@ -894,7 +962,7 @@ def extract_delivery_date(customer_request: str) -> str:
         except ValueError:
             continue
 
-    return ""
+    # return ""
 
 def extract_quantity_from_text(text: str) -> int:
     """Extract the first quantity from a line or request fragment."""
@@ -991,12 +1059,12 @@ def build_requested_items(customer_request: str) -> list[dict]:
             items.append({
                 "item_name": item_name,
                 "quantity": extract_quantity_before_position(line, start),
-                "delivery_date": delivery_date,
+                "delivery_date": delivery_date
             })
 
     return items
 
-def deterministic_extract_items(customer_request: str, request_date: str) -> list:
+def deterministic_extract_items(customer_request: str) -> list:
     return build_requested_items(customer_request)
 
 # --- ZJA End Helper Functions
@@ -1027,7 +1095,7 @@ def inventory_agent_run(requested_items: list, as_of_date: str) -> list:
     
     return results
 inventory_agent = CodeAgent(
-    tools=[tool_check_stock],
+    tools=[tool_check_stock, tool_get_all_inventory],
     model=model,
     name="inventory_agent",
     description="Checks if requested items are available in inventory. Returns stock levels and fulfillment status for each item.",
@@ -1252,7 +1320,11 @@ def ordering_agent_run(
     }
 
 ordering_agent = CodeAgent(
-    tools=[tool_check_order_feasibility, tool_get_cash_balance],
+    tools=[tool_check_order_feasibility, 
+           tool_get_cash_balance, 
+           tool_generate_financial_report, 
+           tool_search_quote_history
+           ],
     model=model,
     name="ordering_agent",
     description="Decides whether an order can be fulfilled based on stock levels and cash balance. Returns approval status and delivery date.",
@@ -1308,126 +1380,144 @@ recording_agent = CodeAgent(
 )
 
 # 6. Orchestrator Agent
-def orchestrator_agent_run(customer_request: str, request_date: str) -> Dict:
-    """
-    Main orchestrator: calls all 5 agents in sequence to handle a customer request.
+orchestrator_agent = CodeAgent(
+    tools=[
+        tool_get_all_inventory,
+        tool_search_quotes,
+        tool_get_cash_balance,
+        tool_check_order_feasibility,
+        tool_reorder_stock,
+        tool_record_transaction,
+        tool_check_stock,
+        tool_calculate_price,
+        tool_extract_items
+    ],
+    model=model,
+    name="orchestrator_agent",
+    description="Coordinates extraction, inventory, pricing, ordering and recording.",
+    max_steps=10
+)
+
+# def orchestrator_agent_run(customer_request: str, request_date: str) -> Dict:
+#     """
+#     Main orchestrator: calls all 5 agents in sequence to handle a customer request.
     
-    Args:
-        customer_request: Raw customer message
-        request_date: Date of request (YYYY-MM-DD)
+#     Args:
+#         customer_request: Raw customer message
+#         request_date: Date of request (YYYY-MM-DD)
     
-    Returns:
-        Dict: Order processing result
-    """
-    print(f"  [1/5] Extracting items from request...")
-    extracted_items = deterministic_extract_items(customer_request, request_date)
-    print(f"        Found {len(extracted_items)} items:")
-    for item in extracted_items:
-        print(
-            f"        - {item['item_name']}: {item['quantity']} units, order date {request_date}"
-        )
-    print(f"        Extraction complete")
+#     Returns:
+#         Dict: Order processing result
+#     """
+#     print(f"  [1/5] Extracting items from request...")
+#     extracted_items = deterministic_extract_items(customer_request) #, request_date)
+#     print(f"        Found {len(extracted_items)} items:")
+#     for item in extracted_items:
+#         print(
+#             f"        - {item['item_name']}: {item['quantity']} units, order date {request_date}"
+#         )
+#     print(f"        Extraction complete")
 
-    if not extracted_items:
-        print("        No items extracted. Skipping downstream processing until extraction is redesigned.")
-        return {"status": "rejected", "reason": "No items extracted"}
+#     if not extracted_items:
+#         print("        No items extracted. Skipping downstream processing until extraction is redesigned.")
+#         return {"status": "rejected", "reason": "No items extracted"}
     
-    print("")
-    print(f"  [2/5] Checking inventory...")
-    stock_check = inventory_agent_run(extracted_items, request_date)
-    for item in stock_check:    
-        dot = status_dot(item["can_fulfill"])
-        print(f"        {dot} {item['item_name']}: {item['current_stock']} in stock, {item['requested_quantity']} requested, can fulfill: {item['can_fulfill']}")
+#     print("")
+#     print(f"  [2/5] Checking inventory...")
+#     stock_check = inventory_agent_run(extracted_items, request_date)
+#     for item in stock_check:    
+#         dot = status_dot(item["can_fulfill"])
+#         print(f"        {dot} {item['item_name']}: {item['current_stock']} in stock, {item['requested_quantity']} requested, can fulfill: {item['can_fulfill']}")
 
-    print("")
-    print(f"  [3/5] Calculating prices...")
-    pricing = pricing_agent_run(extracted_items)
-    grand_total = [r for r in pricing if "grand_total" in r][0]["grand_total"]
-    # discount = [r for r in pricing if "discount" in r][0]["discount"]
+#     print("")
+#     print(f"  [3/5] Calculating prices...")
+#     pricing = pricing_agent_run(extracted_items)
+#     grand_total = [r for r in pricing if "grand_total" in r][0]["grand_total"]
+#     # discount = [r for r in pricing if "discount" in r][0]["discount"]
     
-    print(f"        Grand total: ${grand_total:.2f}")
-    # print(f"        Discount   : ${discount:.2f}")
+#     print(f"        Grand total: ${grand_total:.2f}")
+#     # print(f"        Discount   : ${discount:.2f}")
 
-    print("")
-    print(f"  [4/5] Checking order feasibility...")
-    order_decision = ordering_agent_run(extracted_items, request_date)
+#     print("")
+#     print(f"  [4/5] Checking order feasibility...")
+#     order_decision = ordering_agent_run(extracted_items, request_date)
     
-    print(f"        Status: {order_decision['order_status']}")
-    for decision in order_decision.get("decisions", []):
-        dot = status_dot(decision.get("can_fulfill", False), decision.get("needs_reorder", False))
-        print(
-            f"        {dot} {decision['item_name']}: {decision['reason']}"
-        )
+#     print(f"        Status: {order_decision['order_status']}")
+#     for decision in order_decision.get("decisions", []):
+#         dot = status_dot(decision.get("can_fulfill", False), decision.get("needs_reorder", False))
+#         print(
+#             f"        {dot} {decision['item_name']}: {decision['reason']}"
+#         )
     
-    # Print reorder actions if any
-    for action in order_decision.get("reorder_actions", []):
-        print(f"        Reorder placed: transaction #{action.get('transaction_id')}, ETA: {action.get('eta')}")
+#     # Print reorder actions if any
+#     for action in order_decision.get("reorder_actions", []):
+#         print(f"        Reorder placed: transaction #{action.get('transaction_id')}, ETA: {action.get('eta')}")
 
-    requested_delivery_date = extracted_items[0].get("delivery_date") if extracted_items else ""
-    status = resolve_order_status(order_decision, requested_delivery_date)
+#     requested_delivery_date = extracted_items[0].get("delivery_date") if extracted_items else ""
+#     status = resolve_order_status(order_decision, requested_delivery_date)
 
-    if status != "completed":
-        icon, status_text = order_status_display(status)
-        print(f"  {icon} {status_text}")
+#     if status != "completed":
+#         icon, status_text = order_status_display(status)
+#         print(f"  {icon} {status_text}")
 
-        if status == "rejected":
-            supplier_delivery_date = order_decision.get("estimated_delivery_date", "")
-            return {
-                "status": status,
-                "reason": f"Supplier delivery date {supplier_delivery_date} exceeds requested date {requested_delivery_date}",
-                "reorder_actions": order_decision.get("reorder_actions", []),
-            }
+#         if status == "rejected":
+#             supplier_delivery_date = order_decision.get("estimated_delivery_date", "")
+#             return {
+#                 "status": status,
+#                 "reason": f"Supplier delivery date {supplier_delivery_date} exceeds requested date {requested_delivery_date}",
+#                 "reorder_actions": order_decision.get("reorder_actions", []),
+#             }
 
-        items_to_record = []
-        for item in extracted_items:
-            decision = next((d for d in order_decision.get("decisions", []) if d["item_name"] == item["item_name"]), None)
-            if decision and not decision.get("needs_reorder", False):
-                price_info = [p for p in pricing if "item_name" in p and p["item_name"] == item["item_name"]][0]
-                items_to_record.append({
-                    "item_name": item["item_name"],
-                    "quantity": item["quantity"],
-                    "total_price": price_info["total_price"]
-                })
+#         items_to_record = []
+#         for item in extracted_items:
+#             decision = next((d for d in order_decision.get("decisions", []) if d["item_name"] == item["item_name"]), None)
+#             if decision and not decision.get("needs_reorder", False):
+#                 price_info = [p for p in pricing if "item_name" in p and p["item_name"] == item["item_name"]][0]
+#                 items_to_record.append({
+#                     "item_name": item["item_name"],
+#                     "quantity": item["quantity"],
+#                     "total_price": price_info["total_price"]
+#                 })
 
-        if items_to_record:
-            print("")
-            print(f"  [5/5] Recording transactions for fulfillable items...")
-            recording_result = recording_agent_run(items_to_record, request_date, grand_total)
-            for r in recording_result:
-                print(f"        {r['item_name']}: transaction #{r['transaction_id']}")
+#         if items_to_record:
+#             print("")
+#             print(f"  [5/5] Recording transactions for fulfillable items...")
+#             recording_result = recording_agent_run(items_to_record, request_date, grand_total)
+#             for r in recording_result:
+#                 print(f"        {r['item_name']}: transaction #{r['transaction_id']}")
 
-        return {
-            "status": status,
-            "reason": status_text,
-            "transactions": items_to_record,
-            "reorder_actions": order_decision.get("reorder_actions", []),
-        }
+#         return {
+#             "status": status,
+#             "reason": status_text,
+#             "transactions": items_to_record,
+#             "reorder_actions": order_decision.get("reorder_actions", []),
+#         }
 
-    print("")
-    print(f"  [5/5] Recording transactions...")
-    items_to_record = []
-    for item in extracted_items:
-        price_info = [p for p in pricing if "item_name" in p and p["item_name"] == item["item_name"]][0]
-        items_to_record.append({
-            "item_name": item["item_name"],
-            "quantity": item["quantity"],
-            "total_price": price_info["total_price"]
-        })
+#     print("")
+#     print(f"  [5/5] Recording transactions...")
+#     items_to_record = []
+#     for item in extracted_items:
+#         price_info = [p for p in pricing if "item_name" in p and p["item_name"] == item["item_name"]][0]
+#         items_to_record.append({
+#             "item_name": item["item_name"],
+#             "quantity": item["quantity"],
+#             "total_price": price_info["total_price"]
+#         })
     
-    recording_result = recording_agent_run(items_to_record, request_date, grand_total)
-    for r in recording_result:
-        print(f"        {r['item_name']}: transaction #{r['transaction_id']}")
+#     recording_result = recording_agent_run(items_to_record, request_date, grand_total)
+#     for r in recording_result:
+#         print(f"        {r['item_name']}: transaction #{r['transaction_id']}")
     
-    icon, status_text = order_status_display("completed")
-    print(f"  {icon} {status_text}")
+#     icon, status_text = order_status_display("completed")
+#     print(f"  {icon} {status_text}")
     
-    return {
-        "status": "completed",
-        "items": extracted_items,
-        "grand_total": grand_total,
-        "transactions": recording_result,
-        "reorder_actions": order_decision.get("reorder_actions", [])
-    }
+#     return {
+#         "status": "completed",
+#         "items": extracted_items,
+#         "grand_total": grand_total,
+#         "transactions": recording_result,
+#         "reorder_actions": order_decision.get("reorder_actions", [])
+#     }
 # Run your test scenarios by writing them here. Make sure to keep track of them.
 
 def run_test_scenarios():
@@ -1453,11 +1543,13 @@ def run_test_scenarios():
 
     results = []
 
+    quote_requests_sample = quote_requests_sample
+
     for idx, row in quote_requests_sample.iterrows():
 
         request_date = row["request_date"].strftime("%Y-%m-%d")
 
-        print(f"\n=== Request {idx+1} ===")
+        print(f"\n=== Customer Request {idx+1} ===")
         print(f"Context: {row['job']} organizing {row['event']}")
         print(f"Request Date: {request_date}")
         print(f"Cash Balance: ${current_cash:.2f}")
@@ -1467,7 +1559,49 @@ def run_test_scenarios():
         print(f" =====> Order details: {row['request']}")
 
 
-        response = orchestrator_agent_run(row['request'], request_date)
+        # response = orchestrator_agent_run(row['request'], request_date)
+
+        response = orchestrator_agent.run(
+            f"""
+            Handle this customer request dated {request_date}.
+
+            Customer request:
+            {row['request']}
+
+            You must use tools as the source of truth. Do not invent, assume, rename, or fill in any missing business data.
+
+            Required process:
+            1. Call `tool_get_all_inventory(as_of_date)` first and use it as the inventory snapshot.
+            2. Call `tool_extract_items(customer_request)` to get the structured item list.
+            3. If no items are extracted, return failure immediately.
+            4. For each extracted item, call `tool_check_stock(item_name, as_of_date)`.
+            5. For each extracted item, call `tool_calculate_price(item_name, quantity)`.
+            6. If any item cannot be fulfilled from stock, call `tool_check_order_feasibility(item_name, quantity, as_of_date)`.
+            7. If a reorder is needed and feasible, call `tool_reorder_stock(item_name, quantity, as_of_date)` and store the returned reorder result.
+            8. If the order is approved, call `tool_record_transaction(item_name, "sales", quantity, total_price, transaction_date)` once per fulfilled item and store the returned transaction result.
+
+            Strict rules:
+            - Never invent item names, quantities, prices, totals, delivery dates, stock levels, transaction ids, or reorder details.
+            - Only use values returned by tools.
+            - `items` must come from `tool_extract_items` plus tool results.
+            - `grand_total` must be the sum of `tool_calculate_price(... )["total_price"]` values only.
+            - `transactions` must contain only actual results returned by `tool_record_transaction`.
+            - `reorder_actions` must contain only actual results returned by `tool_reorder_stock`.
+            - If an item is unknown, unextractable, or unsupported by tools, return failure.
+            - If any required tool step is missing or fails, do not guess a replacement.
+            - An order must not be partially fulfilled. In this case `status` must be `"failure"`.
+            - If `status` is `"success"`, `transactions` must not be empty.
+            - If `status` is `"failure"`, `transactions` should be `[]` unless a transaction was actually recorded before the failure was detected.
+
+            Return exactly a Python dict with these keys:
+            - status
+            - reason
+            - items
+            - grand_total
+            - transactions
+            - reorder_actions
+            """
+        )
 
         # Update state
         report = generate_financial_report(request_date)
@@ -1478,7 +1612,7 @@ def run_test_scenarios():
         print(f"Updated Cash: ${current_cash:.2f}")
         print(f"Updated Inventory: ${current_inventory:.2f}")
 
-        if response["status"] == "completed":
+        if response["status"] == "success":
             results.append(
                 {
                     "request_id": idx + 1,

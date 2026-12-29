@@ -1,0 +1,21 @@
+request_id,request_date,cash_balance,inventory_value,items,response_status,response_reason
+1,2025-04-01,45122.75,4875.3,"[{'item_name': 'Glossy paper', 'quantity': 200, 'delivery_date': '2025-04-15'}, {'item_name': 'Cardstock', 'quantity': 100, 'delivery_date': '2025-04-15'}, {'item_name': 'Colored paper', 'quantity': 100, 'delivery_date': '2025-04-15'}]",success,
+2,2025-04-03,45122.75,4875.3,,failure,Insufficient stock for required items.
+3,2025-04-04,45122.75,4875.3,,failure,"Insufficient stock. Available: 272, Requested: 10000."
+4,2025-04-05,45122.75,4875.3,,failure,Insufficient stock for Cardstock
+5,2025-04-05,45122.75,4875.3,,failure,Insufficient stock for decorative adhesive tape (washi tape).
+6,2025-04-06,45122.75,4875.3,,failure,Item 'Construction paper' is not available in inventory.
+7,2025-04-07,45122.75,4875.3,,failure,Insufficient stock for A4 paper.
+8,2025-04-07,45122.75,4875.3,,failure,Insufficient stock for matte and recycled paper.
+9,2025-04-07,45122.75,4875.3,,failure,Insufficient stock for envelopes.
+13,2025-04-08,45164.200000000004,4831.7,"[{'item_name': 'Standard copy paper', 'quantity': 500, 'delivery_date': '2025-04-10'}, {'item_name': 'Cardstock', 'quantity': 200, 'delivery_date': '2025-04-10'}]",success,
+12,2025-04-08,45164.200000000004,4831.7,,failure,"One or more items cannot be fulfilled (Specifically, Standard printer paper is unknown or unsupported)."
+10,2025-04-08,45302.850000000006,4686.7,"[{'item_name': 'Glossy paper', 'quantity': 500, 'delivery_date': '2025-04-15'}, {'item_name': 'Cardstock', 'quantity': 300, 'delivery_date': '2025-04-15'}]",success,
+11,2025-04-08,45302.850000000006,4686.7,,failure,Insufficient stock for both items.
+14,2025-04-09,45302.850000000006,4686.7,,failure,All items cannot be fulfilled due to insufficient stock.
+15,2025-04-12,45302.850000000006,4686.7,,failure,Not enough stock for A4 paper and Cardstock
+16,2025-04-13,45302.850000000006,4686.7,,failure,"Insufficient stock for Construction paper. Available: 0, Requested: 200."
+17,2025-04-14,45302.850000000006,4686.7,,failure,"Required items A4 paper, paper napkins, and paper cups are not in stock."
+18,2025-04-14,45302.850000000006,4686.7,,failure,Insufficient stock for all requested items.
+19,2025-04-15,45302.850000000006,4686.7,,failure,Insufficient stock for all requested items.
+20,2025-04-17,45302.850000000006,4686.7,,failure,Not all requested items could be extracted or were found in inventory.
